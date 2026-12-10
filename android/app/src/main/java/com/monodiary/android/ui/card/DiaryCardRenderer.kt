@@ -25,17 +25,17 @@ object DiaryCardRenderer {
     private const val WIDTH = 1080
     private const val HEIGHT = 1440
 
-    fun render(entry: DiaryEntry, style: CardStyle, colors: ThemeColors): Bitmap {
+    fun render(entry: DiaryEntry, cardStyle: CardStyle, colors: ThemeColors): Bitmap {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val background = when (style) {
+        val background = when (cardStyle) {
             CardStyle.MINIMAL -> colors.surface.toArgb()
             CardStyle.MIDNIGHT -> colors.text.toArgb()
             CardStyle.PAPER -> colors.background.toArgb()
         }
         canvas.drawColor(background)
 
-        if (style == CardStyle.MIDNIGHT) {
+        if (cardStyle == CardStyle.MIDNIGHT) {
             val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = colors.surface.toArgb()
                 alpha = 18
@@ -43,7 +43,7 @@ object DiaryCardRenderer {
             canvas.drawCircle(930f, 110f, 480f, glow)
         }
 
-        if (style == CardStyle.PAPER) {
+        if (cardStyle == CardStyle.PAPER) {
             val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = colors.accent.toArgb()
             }
@@ -57,8 +57,8 @@ object DiaryCardRenderer {
         }
         canvas.drawRect(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(), border)
 
-        val foreground = if (style == CardStyle.MIDNIGHT) colors.surface.toArgb() else colors.text.toArgb()
-        val secondary = if (style == CardStyle.MIDNIGHT) colors.surface.copy(alpha = 0.72f).toArgb() else colors.secondaryText.toArgb()
+        val foreground = if (cardStyle == CardStyle.MIDNIGHT) colors.surface.toArgb() else colors.text.toArgb()
+        val secondary = if (cardStyle == CardStyle.MIDNIGHT) colors.surface.copy(alpha = 0.72f).toArgb() else colors.secondaryText.toArgb()
 
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = secondary
@@ -129,7 +129,7 @@ object DiaryCardRenderer {
         }
         canvas.drawText("墨 记", WIDTH / 2f, 1325f, footerPaint)
 
-        if (style == CardStyle.PAPER) {
+        if (cardStyle == CardStyle.PAPER) {
             val tagText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 textSize = 22f

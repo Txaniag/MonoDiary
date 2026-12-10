@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -74,6 +75,7 @@ fun MoodIcon(mood: Mood, tint: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun ScaleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -157,6 +159,7 @@ fun PhotoThumbnail(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun EntryRow(
     entry: DiaryEntry,
     colors: ThemeColors,
