@@ -32,6 +32,17 @@ struct EntryRow: View {
 
                 HStack(spacing: 8) {
                     MoodTag(mood: entry.mood, colors: colors)
+                    if entry.hasWeather {
+                        HStack(spacing: 3) {
+                            Image(systemName: entry.weatherSymbol)
+                                .font(.system(size: 9, weight: .semibold))
+                            if let temp = entry.temperatureText {
+                                Text(temp)
+                                    .font(.system(.caption2, design: .serif))
+                            }
+                        }
+                        .foregroundStyle(colors.secondaryText)
+                    }
                     if !entry.location.isEmpty {
                         HStack(spacing: 3) {
                             Image(systemName: "location.fill")
@@ -41,6 +52,11 @@ struct EntryRow: View {
                                 .lineLimit(1)
                         }
                         .foregroundStyle(colors.secondaryText)
+                    }
+                    if !entry.tags.isEmpty {
+                        Text("#\(entry.tags.first ?? "")")
+                            .font(.system(.caption2, design: .serif, weight: .medium))
+                            .foregroundStyle(colors.accent)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")

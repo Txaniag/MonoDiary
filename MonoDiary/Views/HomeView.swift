@@ -12,6 +12,8 @@ struct HomeView: View {
     @State private var showingEditor = false
     @State private var showingSettings = false
     @State private var selectedEntry: DiaryEntry?
+    @State private var showingRecap = false
+    @State private var selectedTag: String?
 
     private var resolvedColorScheme: ColorScheme {
         settings.appearance.resolved(for: systemScheme)
@@ -29,11 +31,21 @@ struct HomeView: View {
 
     private var filteredEntries: [DiaryEntry] {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return entries }
-        return entries.filter {
-            $0.displayTitle.localizedStandardContains(trimmed) ||
-            $0.content.localizedStandardContains(trimmed)
+        var result = entries
+        if let tag = selectedTag {
+            result = result.filter { $0.tags.contains(tag) }
         }
+        guard !trimmed.isEmpty else { return result }
+        return result.filter {
+            $0.displayTitle.localizedStandardContains(trimmed) ||
+            $0.content.localizedStandardContains(trimmed) ||
+            $0.tags.contains(where: { $0.localizedStandardContains(trimmed) })
+        }
+    }
+
+    private var allTags: [String] {
+        let counts = Dictionary(grouping: entries.flatMap(\.tags), by: { $0 })
+        return counts.keys.sorted { counts[$0]!.count > counts[$1]!.count }
     }
 
     private var grouped: [DayGroup] {
@@ -49,6 +61,9 @@ struct HomeView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     header
+                    if !allTags.isEmpty {
+                        tagFilterBar
+                    }
                     if filteredEntries.isEmpty {
                         emptyState
                     } else {
@@ -80,6 +95,15 @@ struct HomeView: View {
                         showingSettings = true
                     } label: {
                         Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 15, weight: .medium))
+                    }
+                    .foregroundStyle(colors.text)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingRecap = true
+                    } label: {
+                        Image(systemName: "chart.bar.xaxis")
                             .font(.system(size: 15, weight: .medium))
                     }
                     .foregroundStyle(colors.text)
@@ -124,6 +148,11 @@ struct HomeView: View {
                 .preferredColorScheme(resolvedColorScheme)
                 .environment(\.colorScheme, resolvedColorScheme)
         }
+        .fullScreenCover(isPresented: $showingRecap) {
+            YearRecapView(entries: entries, settings: settings)
+                .preferredColorScheme(resolvedColorScheme)
+                .environment(\.colorScheme, resolvedColorScheme)
+        }
         .task(id: widgetSnapshot) {
             WidgetSnapshotStore.save(widgetSnapshot)
         }
@@ -156,6 +185,44 @@ struct HomeView: View {
 
     private var todayLine: String {
         Date().formatted(.dateTime.month().day().weekday(.wide))
+    }
+
+    private var tagFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if selectedTag != nil {
+                    Button {
+                        selectedTag = nil
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("全部")
+                                .font(.system(.subheadline, design: .serif, weight: .medium))
+                        }
+                        .foregroundStyle(colors.surface)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(colors.text, in: Capsule())
+                    }
+                    .buttonStyle(ScaleButtonStyle())
+                }
+
+                ForEach(allTags, id: \.self) { tag in
+                    Button {
+                        selectedTag = selectedTag == tag ? nil : tag
+                    } label: {
+                        Text("#\(tag)")
+                            .font(.system(.subheadline, design: .serif, weight: .medium))
+                            .foregroundStyle(selectedTag == tag ? colors.surface : colors.secondaryText)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(selectedTag == tag ? colors.text : colors.surfaceSecondary, in: Capsule())
+                    }
+                    .buttonStyle(ScaleButtonStyle())
+                }
+            }
+        }
     }
 
     private var emptyState: some View {

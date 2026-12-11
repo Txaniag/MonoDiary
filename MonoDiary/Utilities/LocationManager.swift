@@ -7,6 +7,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     var isLocating = false
     var currentPlace: String?
+    var currentLocation: CLLocation?
 
     override init() {
         super.init()
@@ -48,6 +49,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     private func reverseGeocode(_ location: CLLocation) {
+        currentLocation = location
         let geocoder = CLGeocoder()
         geocoder.reverseGeocodeLocation(location) { [weak self] placemarks, _ in
             guard let self else { return }

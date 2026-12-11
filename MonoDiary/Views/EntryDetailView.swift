@@ -4,6 +4,7 @@ import UIKit
 struct EntryDetailView: View {
     let settings: AppSettings
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.modelContext) private var modelContext
 
     let entry: DiaryEntry
     let onDelete: () -> Void
@@ -22,6 +23,10 @@ struct EntryDetailView: View {
         (entry.photos ?? []).sorted { $0.sortOrder < $1.sortOrder }
     }
 
+    private var hasWeatherOrTags: Bool {
+        entry.hasWeather || !entry.tags.isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -32,6 +37,16 @@ struct EntryDetailView: View {
                             .font(.system(.footnote, design: .serif))
                             .foregroundStyle(colors.secondaryText)
                         Spacer()
+                        Button {
+                            entry.isPinned.toggle()
+                            try? modelContext.save()
+                            Haptics.light()
+                        } label: {
+                            Image(systemName: entry.isPinned ? "pin.fill" : "pin")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(entry.isPinned ? colors.accent : colors.tertiaryText)
+                        }
+                        .buttonStyle(ScaleButtonStyle())
                     }
 
                     if !entry.location.isEmpty {
@@ -42,9 +57,41 @@ struct EntryDetailView: View {
                                 .font(.system(.footnote, design: .serif, weight: .medium))
                                 .foregroundStyle(colors.accent)
                         }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(colors.accent.opacity(0.1), in: Capsule())
+                    }
+
+                    if entry.hasWeather {
+                        HStack(spacing: 5) {
+                            Image(systemName: entry.weatherSymbol)
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(entry.weatherText)
+                                .font(.system(.footnote, design: .serif, weight: .medium))
+                            if let temp = entry.temperatureText {
+                                Text(temp)
+                                    .font(.system(.caption, design: .serif))
+                            }
+                        }
+                        .foregroundStyle(colors.secondaryText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(colors.accent.opacity(0.1), in: Capsule())
+                        .background(colors.surfaceSecondary, in: Capsule())
+                    }
+
+                    if !entry.tags.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(entry.tags, id: \.self) { tag in
+                                    Text("#\(tag)")
+                                        .font(.system(.subheadline, design: .serif, weight: .medium))
+                                        .foregroundStyle(colors.accent)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(colors.accent.opacity(0.1), in: Capsule())
+                                }
+                            }
+                        }
                     }
 
                     Text(entry.displayTitle)

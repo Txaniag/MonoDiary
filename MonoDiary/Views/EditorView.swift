@@ -25,6 +25,10 @@ struct EditorView: View {
     @State private var showingCamera = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var locationManager = LocationManager()
+    @State private var tags: [String] = []
+    @State private var tagInput = ""
+    @State private var weather: WeatherSnapshot?
+    @State private var isFetchingWeather = false
 
     private var resolvedColorScheme: ColorScheme {
         settings.appearance.resolved(for: systemScheme)
@@ -46,6 +50,7 @@ struct EditorView: View {
                     titleField
                     contentField
                     photoSection
+                    tagSection
                 }
                 .padding(20)
             }
@@ -98,6 +103,7 @@ struct EditorView: View {
         HStack(spacing: 8) {
             dateButton
             locationTag
+            weatherTag
             Spacer(minLength: 0)
         }
     }
@@ -173,6 +179,42 @@ struct EditorView: View {
         }
     }
 
+    @ViewBuilder
+    private var weatherTag: some View {
+        if isFetchingWeather {
+            HStack(spacing: 5) {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("获取天气")
+                    .font(.system(.subheadline, design: .serif))
+            }
+            .foregroundStyle(colors.secondaryText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(colors.surfaceSecondary, in: Capsule())
+        } else if let weather {
+            HStack(spacing: 5) {
+                Image(systemName: weather.symbol)
+                    .font(.system(size: 11, weight: .medium))
+                Text(weather.text)
+                    .font(.system(.subheadline, design: .serif, weight: .medium))
+                if let temp = formattedTemperature {
+                    Text(temp)
+                        .font(.system(.caption, design: .serif))
+                }
+            }
+            .foregroundStyle(colors.accent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(colors.accent.opacity(0.1), in: Capsule())
+        }
+    }
+
+    private var formattedTemperature: String? {
+        guard let weather, !weather.temperature.isNaN else { return nil }
+        return "\(Int(weather.temperature.rounded()))°"
+    }
+
     private var titleField: some View {
         TextField("标题", text: $title)
             .font(.system(size: 30, weight: .semibold, design: .serif))
@@ -218,6 +260,69 @@ struct EditorView: View {
             }
         }
         .padding(.top, 8)
+    }
+
+    private var tagSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("标签")
+                .font(.system(.footnote, design: .serif, weight: .semibold))
+                .foregroundStyle(colors.secondaryText)
+                .textCase(.uppercase)
+                .tracking(1)
+
+            if !tags.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(tags, id: \.self) { tag in
+                            HStack(spacing: 5) {
+                                Text("#\(tag)")
+                                    .font(.system(.subheadline, design: .serif, weight: .medium))
+                                Button {
+                                    tags.removeAll { $0 == tag }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9, weight: .semibold))
+                                }
+                            }
+                            .foregroundStyle(colors.accent)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(colors.accent.opacity(0.1), in: Capsule())
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                TextField("添加标签（回车确认）", text: $tagInput)
+                    .font(.system(.subheadline, design: .serif))
+                    .foregroundStyle(colors.text)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(colors.surfaceSecondary, in: Capsule())
+                    .overlay(
+                        Capsule().stroke(colors.separator, lineWidth: 1)
+                    )
+                    .onSubmit { addTag() }
+                Button {
+                    addTag()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(colors.accent)
+                }
+                .buttonStyle(ScaleButtonStyle())
+            }
+        }
+    }
+
+    private func addTag() {
+        let trimmed = tagInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !tags.contains(trimmed) else { return }
+        tags.append(trimmed)
+        tagInput = ""
+        Haptics.light()
     }
 
     private func photoThumbnail(_ item: PhotoItem) -> some View {
@@ -298,20 +403,42 @@ struct EditorView: View {
     private func load() {
         guard let entry else {
             locationManager.requestLocation()
+            fetchWeather()
             return
         }
         title = entry.title
         content = entry.content
         mood = entry.mood
         date = entry.date
+        tags = entry.tags
         if entry.location.isEmpty {
             locationManager.requestLocation()
+            fetchWeather()
         } else {
             locationManager.currentPlace = entry.location
         }
         photoItems = (entry.photos ?? [])
             .sorted { $0.sortOrder < $1.sortOrder }
             .compactMap { PhotoItem(data: $0.data) }
+    }
+
+    private func fetchWeather() {
+        guard weather == nil else { return }
+        isFetchingWeather = true
+        Task {
+            var snapshot: WeatherSnapshot?
+            for _ in 0..<20 {
+                if let location = locationManager.currentLocation {
+                    snapshot = await WeatherService.fetch(for: location)
+                    break
+                }
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+            await MainActor.run {
+                weather = snapshot
+                isFetchingWeather = false
+            }
+        }
     }
 
     private func save() {
@@ -326,10 +453,22 @@ struct EditorView: View {
             entry.date = date
             entry.updatedAt = Date()
             entry.location = locationManager.currentPlace ?? entry.location
+            entry.tags = tags
+            if let weather {
+                entry.weatherSymbol = weather.symbol
+                entry.weatherText = weather.text
+                entry.temperature = weather.temperature
+            }
             updatePhotos(for: entry)
         } else {
             let newEntry = DiaryEntry(title: trimmedTitle, content: trimmedContent, moodRaw: mood.rawValue, date: date)
             newEntry.location = locationManager.currentPlace ?? ""
+            newEntry.tags = tags
+            if let weather {
+                newEntry.weatherSymbol = weather.symbol
+                newEntry.weatherText = weather.text
+                newEntry.temperature = weather.temperature
+            }
             modelContext.insert(newEntry)
             updatePhotos(for: newEntry)
         }
